@@ -21,6 +21,7 @@ public class SecurityConfig {
 		return http.csrf(csrf -> csrf.disable())
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
+						.requestMatchers("/api/events/*/seats/**").hasAnyRole("USER", "ADMIN", "ORGANIZER")
 						.requestMatchers("/api/events/**").hasAnyRole("ADMIN", "ORGANIZER")
 						.anyRequest().authenticated())
 				.addFilterBefore(headerAuthFilter, UsernamePasswordAuthenticationFilter.class)

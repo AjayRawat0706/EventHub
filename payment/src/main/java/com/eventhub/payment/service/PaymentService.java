@@ -9,6 +9,8 @@ import com.eventhub.payment.model.Payment;
 import com.eventhub.payment.model.PaymentStatus;
 import com.eventhub.payment.repository.PaymentRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -40,7 +42,7 @@ public class PaymentService {
 	}
 
 	@Transactional
-	public PaymentResponse pay(PaymentRequest request) {
+	public PaymentResponse pay(Long userId, String role, PaymentRequest request) {
 		if (request.getBookingId() == null || request.getAmount() == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "bookingId and amount are required");
 		}
@@ -49,7 +51,7 @@ public class PaymentService {
 		if (status == PaymentStatus.SUCCESS) {
 			BookingResponse booking = restTemplate.postForObject(
 					bookingBaseUrl + "/api/bookings/{bookingId}/confirm",
-					null,
+					new HttpEntity<>(authHeaders(userId, role)),
 					BookingResponse.class,
 					request.getBookingId());
 			if (booking == null) {
@@ -60,7 +62,7 @@ public class PaymentService {
 							booking.getTotalAmount(), booking.getSeats(), payment.getId(), Instant.now()));
 		} else {
 			restTemplate.postForObject(bookingBaseUrl + "/api/bookings/{bookingId}/cancel",
-					null, BookingResponse.class, request.getBookingId());
+					new HttpEntity<>(authHeaders(userId, role)), BookingResponse.class, request.getBookingId());
 		}
 		return paymentMapper.toResponse(payment);
 	}
@@ -69,5 +71,12 @@ public class PaymentService {
 	public PaymentResponse get(Long paymentId) {
 		return paymentRepository.findById(paymentId).map(paymentMapper::toResponse)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "payment not found"));
+	}
+
+	private HttpHeaders authHeaders(Long userId, String role) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("X-User-Id", userId.toString());
+		headers.set("X-User-Role", role);
+		return headers;
 	}
 }

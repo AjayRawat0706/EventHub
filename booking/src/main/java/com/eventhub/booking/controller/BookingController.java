@@ -19,27 +19,35 @@ public class BookingController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	public BookingResponse reserve(@RequestBody CreateBookingRequest request) {
-		return bookingService.reserve(request);
+	public BookingResponse reserve(@RequestHeader("X-User-Id") Long userId,
+								   @RequestHeader("X-User-Role") String role,
+								   @RequestBody CreateBookingRequest request) {
+		return bookingService.reserve(userId, role, request);
 	}
 
 	@GetMapping("/{bookingId}")
-	public BookingResponse get(@PathVariable Long bookingId) {
-		return bookingService.get(bookingId);
+	public BookingResponse get(@RequestHeader("X-User-Id") Long userId,
+							   @RequestHeader("X-User-Role") String role,
+							   @PathVariable Long bookingId) {
+		return bookingService.get(userId, role, bookingId);
 	}
 
-	@GetMapping("/user/{userId}")
-	public List<BookingResponse> history(@PathVariable Long userId) {
+	@GetMapping
+	public List<BookingResponse> history(@RequestHeader("X-User-Id") Long userId) {
 		return bookingService.history(userId);
 	}
 
 	@PostMapping("/{bookingId}/confirm")
-	public BookingResponse confirm(@PathVariable Long bookingId) {
-		return bookingService.confirm(bookingId);
+	public BookingResponse confirm(@RequestHeader("X-User-Id") Long userId,
+								   @RequestHeader("X-User-Role") String role,
+								   @PathVariable Long bookingId) {
+		return bookingService.confirm(userId, role, bookingId);
 	}
 
 	@PostMapping("/{bookingId}/cancel")
-	public BookingResponse cancel(@PathVariable Long bookingId) {
-		return bookingService.cancel(bookingId);
+	public BookingResponse cancel(@RequestHeader("X-User-Id") Long userId,
+								  @RequestHeader("X-User-Role") String role,
+								  @PathVariable Long bookingId) {
+		return bookingService.cancel(userId, role, bookingId);
 	}
 }

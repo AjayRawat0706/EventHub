@@ -17,8 +17,10 @@ public class PaymentController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	public PaymentResponse pay(@RequestBody PaymentRequest request) {
-		return paymentService.pay(request);
+	public PaymentResponse pay(@RequestHeader("X-User-Id") Long userId,
+							   @RequestHeader("X-User-Role") String role,
+							   @RequestBody PaymentRequest request) {
+		return paymentService.pay(userId, role, request);
 	}
 
 	@GetMapping("/{paymentId}")

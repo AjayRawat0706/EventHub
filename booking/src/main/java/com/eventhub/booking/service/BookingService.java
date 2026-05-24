@@ -8,6 +8,8 @@ import com.eventhub.booking.model.BookingStatus;
 import com.eventhub.booking.repository.BookingItemRepository;
 import com.eventhub.booking.repository.BookingRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,19 +37,19 @@ public class BookingService {
 	}
 
 	@Transactional
-	public BookingResponse reserve(CreateBookingRequest request) {
-		if (request.getUserId() == null || request.getEventId() == null || request.getSeatIds() == null || request.getSeatIds().isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId, eventId and seatIds are required");
+	public BookingResponse reserve(Long userId, String role, CreateBookingRequest request) {
+		if (userId == null || request.getEventId() == null || request.getSeatIds() == null || request.getSeatIds().isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "eventId and seatIds are required");
 		}
 		SeatOperationResponse reserved = restTemplate.postForObject(
 				eventBaseUrl + "/api/events/{eventId}/seats/reserve",
-				new SeatOperationRequest(request.getSeatIds()),
+				new HttpEntity<>(new SeatOperationRequest(request.getSeatIds()), authHeaders(userId, role)),
 				SeatOperationResponse.class,
 				request.getEventId());
 		if (reserved == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "event service did not return reservation details");
 		}
-		Booking booking = bookingRepository.save(new Booking(request.getUserId(), request.getEventId(), BookingStatus.PENDING, reserved.getTotalAmount()));
+		Booking booking = bookingRepository.save(new Booking(userId, request.getEventId(), BookingStatus.PENDING, reserved.getTotalAmount()));
 		List<BookingItem> items = reserved.getSeats().stream()
 				.map(seat -> new BookingItem(seat.getSeatId(), seat.getSeatNumber(), booking))
 				.toList();
@@ -56,8 +58,10 @@ public class BookingService {
 	}
 
 	@Transactional(readOnly = true)
-	public BookingResponse get(Long bookingId) {
-		return bookingMapper.toResponse(find(bookingId));
+	public BookingResponse get(Long userId, String role, Long bookingId) {
+		Booking booking = find(bookingId);
+		assertOwnerOrAdmin(userId, role, booking);
+		return bookingMapper.toResponse(booking);
 	}
 
 	@Transactional(readOnly = true)
@@ -66,8 +70,9 @@ public class BookingService {
 	}
 
 	@Transactional
-	public BookingResponse confirm(Long bookingId) {
+	public BookingResponse confirm(Long userId, String role, Long bookingId) {
 		Booking booking = find(bookingId);
+		assertOwnerOrAdmin(userId, role, booking);
 		if (booking.getStatus() == BookingStatus.CONFIRMED) {
 			return bookingMapper.toResponse(booking);
 		}
@@ -76,7 +81,7 @@ public class BookingService {
 		}
 		restTemplate.postForObject(
 				eventBaseUrl + "/api/events/{eventId}/seats/book",
-				new SeatOperationRequest(booking.getItems().stream().map(BookingItem::getSeatId).toList()),
+				new HttpEntity<>(new SeatOperationRequest(booking.getItems().stream().map(BookingItem::getSeatId).toList()), authHeaders(userId, role)),
 				SeatOperationResponse.class,
 				booking.getEventId());
 		booking.setStatus(BookingStatus.CONFIRMED);
@@ -84,15 +89,16 @@ public class BookingService {
 	}
 
 	@Transactional
-	public BookingResponse cancel(Long bookingId) {
+	public BookingResponse cancel(Long userId, String role, Long bookingId) {
 		Booking booking = find(bookingId);
+		assertOwnerOrAdmin(userId, role, booking);
 		if (booking.getStatus() == BookingStatus.CANCELLED) {
 			return bookingMapper.toResponse(booking);
 		}
 		if (booking.getStatus() == BookingStatus.PENDING) {
 			restTemplate.postForObject(
 					eventBaseUrl + "/api/events/{eventId}/seats/release",
-					new SeatOperationRequest(booking.getItems().stream().map(BookingItem::getSeatId).toList()),
+					new HttpEntity<>(new SeatOperationRequest(booking.getItems().stream().map(BookingItem::getSeatId).toList()), authHeaders(userId, role)),
 					SeatOperationResponse.class,
 					booking.getEventId());
 		}
@@ -103,5 +109,18 @@ public class BookingService {
 	private Booking find(Long bookingId) {
 		return bookingRepository.findById(bookingId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "booking not found"));
+	}
+
+	private HttpHeaders authHeaders(Long userId, String role) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("X-User-Id", userId.toString());
+		headers.set("X-User-Role", role);
+		return headers;
+	}
+
+	private void assertOwnerOrAdmin(Long userId, String role, Booking booking) {
+		if (!booking.getUserId().equals(userId) && !"ROLE_ADMIN".equals(role)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "booking does not belong to authenticated user");
+		}
 	}
 }
